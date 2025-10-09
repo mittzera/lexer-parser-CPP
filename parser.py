@@ -1,6 +1,5 @@
 """
 Analisador Sintático (Parser) para C++
-Disciplina: Autômatos e Compiladores
 
 Gramática Livre de Contexto (resumo):
 

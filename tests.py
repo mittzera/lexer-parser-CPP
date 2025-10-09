@@ -1,4 +1,4 @@
-from lexer import Lexer, LexicalError
+from lexer import Lexer, LexicalError, TokenType
 from parser import Parser, SyntaxError
 from main import analyze_code
 
@@ -25,6 +25,13 @@ class TestSuite:
         try:
             lexer = Lexer()
             tokens = lexer.tokenize(code)
+
+            if tokens[-1].type != TokenType.EOF:
+                print("✗ Último token não é EOF")
+                self.failed_tests += 1
+                return
+            else:
+                print("✓ Token EOF presente no final da análise")
 
             if test_type in ("lexer", "both"):
                 print("✓ Análise léxica: SUCESSO")

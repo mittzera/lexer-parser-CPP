@@ -273,8 +273,10 @@ class Lexer:
         print("-" * 80)
 
         for token in tokens:
-            if token.type != TokenType.EOF:
-                print(f"{token.type.value:<20} {token.value:<25} {token.line:<6} {token.column:<6}")
+            lexeme = token.value
+            if token.type == TokenType.EOF:
+                lexeme = "<EOF>"
+            print(f"{token.type.value:<20} {lexeme:<25} {token.line:<6} {token.column:<6}")
 
         print("=" * 80)
 
