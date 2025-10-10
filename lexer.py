@@ -153,7 +153,7 @@ class Lexer:
         self.float_pattern = re.compile(r"[0-9]+\.[0-9]+")
         self.string_pattern = re.compile(r'"([^"\\]|\\.)*"')
         self.char_pattern = re.compile(r"'([^'\\]|\\.)'")
-        self.preprocessor_pattern = re.compile(r"#\s*[a-zA-Z_][^\n]*")
+        self.preprocessor_pattern = re.compile(r"#\s*(include|define)\b[^\n]*")
 
     def tokenize(self, source_code: str) -> List[Token]:
         tokens: List[Token] = []
@@ -169,7 +169,13 @@ class Lexer:
                 hash_index = line.index("#")
                 match = self.preprocessor_pattern.match(line, hash_index)
                 if not match:
-                    raise LexicalError("Diretiva de pré-processador inválida", line_num, hash_index + 1)
+                    # Verifica se é # seguido de algo diferente de include ou define
+                    after_hash = line[hash_index+1:].lstrip()
+                    if not (after_hash.startswith("include") or after_hash.startswith("define")):
+                        raise LexicalError("Diretiva de pré-processador inválida (apenas #include ou #define são permitidos)", line_num, hash_index + 1)
+                    else:
+                        # Se for include ou define, mas não bate a regex, erro de sintaxe
+                        raise LexicalError("Sintaxe inválida na diretiva de pré-processador", line_num, hash_index + 1)
                 directive = match.group(0).strip()
                 tokens.append(Token(TokenType.PREPROCESSOR, directive, line_num, hash_index + 1))
                 continue
@@ -283,7 +289,7 @@ class Lexer:
 
 def main() -> None:
     sample_code = """
-    #include <iostream>
+    #includase <iostream>
 
     int main() {
         int contador = 0;
