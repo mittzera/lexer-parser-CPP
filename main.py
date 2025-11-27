@@ -12,14 +12,14 @@ from lexer import Lexer, LexicalError
 from parser import Parser, print_ast
 
 
-def analyze_code(source_code: str, show_tokens: bool = True, show_ast: bool = True):
+def analyze_code(source_code: str, show_tokens: bool = True, show_tree: bool = True):
     """
     Analisa o código fonte realizando análise léxica e sintática
     
     Args:
         source_code: Código fonte em nosso C++
         show_tokens: Se True, exibe a tabela de tokens
-        show_ast: Se True, exibe a árvore sintática
+        show_tree: Se True, exibe a árvore de derivação LL(1)
     """
     print("COMPILADOR C++")
     print("="*60)
@@ -49,21 +49,21 @@ def analyze_code(source_code: str, show_tokens: bool = True, show_ast: bool = Tr
         print("="*60)
         
         parser = Parser(tokens)
-        ast = parser.parse()
-        
-        if ast:
+        parse_tree = parser.parse()
+
+        if parse_tree:
             print("✓ Análise sintática concluída com sucesso!")
-            
-            if show_ast:
-                print("\nÁRVORE SINTÁTICA ABSTRATA (AST):")
+
+            if show_tree:
+                print("\nÁRVORE DE DERIVAÇÃO LL(1):")
                 print("-"*40)
-                print_ast(ast)
+                print_ast(parse_tree)
             
             print("\n" + "="*60)
             print("COMPILAÇÃO CONCLUÍDA COM SUCESSO!")
             print("="*60)
 
-            return True, tokens, ast
+            return True, tokens, parse_tree
         else:
             print("✗ Falha na análise sintática!")
             return False, tokens, None
@@ -107,7 +107,7 @@ def main():
     }
     """
     
-    success, tokens, ast = analyze_code(valid_code)
+    success, tokens, parse_tree = analyze_code(valid_code)
     
     if success:
         print("\n\nRELATÓRIO DE ANÁLISE:")
@@ -130,7 +130,7 @@ def main():
     }
     """
     
-    analyze_code(lexical_error_code, show_tokens=False, show_ast=False)
+    analyze_code(lexical_error_code, show_tokens=False, show_tree=False)
     
     # Código com erro sintático
     print("\n\n" + "="*80)
@@ -146,7 +146,7 @@ def main():
     }
     """
     
-    analyze_code(syntax_error_code, show_tokens=False, show_ast=False)
+    analyze_code(syntax_error_code, show_tokens=False, show_tree=False)
     
     # Expressões regulares utilizadas
     print("\n\n" + "="*80)
@@ -165,44 +165,59 @@ def main():
     print("GRAMÁTICA LIVRE DE CONTEXTO C++")
     print("="*80)
     grammar = """
-    programa           ::= diretivas_pre? funcao_main
-    funcao_main        ::= INT MAIN LPAREN RPAREN bloco
-    bloco              ::= LBRACE declaracoes RBRACE
-    declaracoes        ::= declaracao declaracoes | ε
+    programa                     ::= diretivas_pre funcao_main
+    diretivas_pre                 ::= PREPROCESSOR diretivas_pre | ε
+    funcao_main                   ::= INT MAIN LPAREN RPAREN bloco
+    bloco                         ::= LBRACE declaracoes RBRACE
+    declaracoes                   ::= declaracao declaracoes | ε
 
-    declaracao         ::= declaracao_variavel
-             | comando_if
-             | comando_while
-             | comando_for
-             | comando_return
-             | bloco
-             | expressao SEMICOLON
+    declaracao                    ::= declaracao_variavel
+                                     | comando_if
+                                     | comando_while
+                                     | comando_for
+                                     | comando_return
+                                     | bloco
+                                     | expressao SEMICOLON
+                                     | SEMICOLON
 
-    declaracao_variavel ::= tipo IDENTIFIER (ASSIGN expressao)? SEMICOLON
-    tipo                ::= INT | FLOAT | DOUBLE | CHAR | BOOL | STRING
+    declaracao_variavel           ::= tipo identificador declaracao_variavel_prime SEMICOLON
+    declaracao_variavel_prime     ::= ASSIGN expressao | ε
+    tipo                          ::= INT | FLOAT | DOUBLE | CHAR | BOOL | STRING
 
-    comando_if         ::= IF LPAREN expressao RPAREN bloco (ELSE bloco)?
-    comando_while      ::= WHILE LPAREN expressao RPAREN bloco
-    comando_for        ::= FOR LPAREN declaracao_variavel? SEMICOLON
-                 expressao? SEMICOLON expressao? RPAREN bloco
-    comando_return     ::= RETURN expressao? SEMICOLON
+    comando_if                    ::= IF LPAREN expressao RPAREN bloco comando_if_prime
+    comando_if_prime              ::= ELSE bloco | ε
+    comando_while                 ::= WHILE LPAREN expressao RPAREN bloco
+    comando_for                   ::= FOR LPAREN comando_for_init SEMICOLON comando_for_cond SEMICOLON comando_for_incr RPAREN bloco
+    comando_for_init              ::= declaracao_variavel_semicolonless | expressao | ε
+    declaracao_variavel_semicolonless ::= tipo identificador declaracao_variavel_prime
+    comando_for_cond              ::= expressao | ε
+    comando_for_incr              ::= expressao | ε
+    comando_return                ::= RETURN comando_return_prime SEMICOLON
+    comando_return_prime          ::= expressao | ε
 
-    expressao          ::= atribuicao
-    atribuicao         ::= identificador ASSIGN atribuicao | expressao_logica
-    expressao_logica   ::= expressao_logica OR expressao_logica
-             | expressao_logica AND expressao_logica
-             | expressao_relacional
-    expressao_relacional ::= expressao_relacional op_relacional expressao_relacional
-               | expressao_shift
-    expressao_shift    ::= expressao_shift (SHIFT_LEFT | SHIFT_RIGHT) expressao_shift
-             | expressao_aditiva
-    expressao_aditiva  ::= expressao_aditiva (PLUS | MINUS) expressao_aditiva
-             | expressao_multiplicativa
-    expressao_multiplicativa ::= expressao_multiplicativa (MULTIPLY | DIVIDE | MODULO) expressao_multiplicativa
-                   | expressao_unaria
-    expressao_unaria   ::= (PLUS | MINUS | NOT | INCREMENT | DECREMENT) expressao_unaria | primario
-    primario           ::= literal | identificador | LPAREN expressao RPAREN
-    identificador      ::= IDENTIFIER (SCOPE_RESOLUTION IDENTIFIER)*
+    expressao                     ::= atribuicao
+    atribuicao                    ::= or_expr atribuicao_prime
+    atribuicao_prime              ::= ASSIGN atribuicao | ε
+    or_expr                       ::= and_expr or_expr_prime
+    or_expr_prime                 ::= OR and_expr or_expr_prime | ε
+    and_expr                      ::= igualdade and_expr_prime
+    and_expr_prime                ::= AND igualdade and_expr_prime | ε
+    igualdade                     ::= relacional igualdade_prime
+    igualdade_prime               ::= EQUAL relacional igualdade_prime | NOT_EQUAL relacional igualdade_prime | ε
+    relacional                    ::= shift relacional_prime
+    relacional_prime              ::= LESS shift relacional_prime | LESS_EQUAL shift relacional_prime
+                                     | GREATER shift relacional_prime | GREATER_EQUAL shift relacional_prime | ε
+    shift                         ::= aditiva shift_prime
+    shift_prime                   ::= SHIFT_LEFT aditiva shift_prime | SHIFT_RIGHT aditiva shift_prime | ε
+    aditiva                       ::= multiplicativa aditiva_prime
+    aditiva_prime                 ::= PLUS multiplicativa aditiva_prime | MINUS multiplicativa aditiva_prime | ε
+    multiplicativa                ::= unaria multiplicativa_prime
+    multiplicativa_prime          ::= MULTIPLY unaria multiplicativa_prime | DIVIDE unaria multiplicativa_prime | MODULO unaria multiplicativa_prime | ε
+    unaria                        ::= PLUS unaria | MINUS unaria | NOT unaria | INCREMENT unaria | DECREMENT unaria | primario
+    primario                      ::= literal | identificador | LPAREN expressao RPAREN
+    literal                       ::= INTEGER_LITERAL | FLOAT_LITERAL | STRING_LITERAL | CHAR_LITERAL | BOOLEAN_LITERAL
+    identificador                 ::= IDENTIFIER identificador_prime
+    identificador_prime           ::= SCOPE_RESOLUTION IDENTIFIER identificador_prime | ε
     """
     print(grammar)
 

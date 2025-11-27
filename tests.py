@@ -49,8 +49,8 @@ class TestSuite:
 
             if test_type in ("parser", "both"):
                 parser = Parser(tokens)
-                ast = parser.parse()
-                if ast:
+                parse_tree = parser.parse()
+                if parse_tree:
                     print("✓ Análise sintática: SUCESSO")
                     if should_pass:
                         print("✓ TESTE PASSOU")
@@ -260,7 +260,7 @@ def main() -> None:
     }
     """
 
-    analyze_code(demo, show_tokens=True, show_ast=True)
+    analyze_code(demo, show_tokens=True, show_tree=True)
 
 
 if __name__ == "__main__":

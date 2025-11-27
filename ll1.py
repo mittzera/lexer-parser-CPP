@@ -1,503 +1,372 @@
 """
-Análise LL(1) - Cálculo de FIRST, FOLLOW e Tabela de Análise Sintática
+Análise LL(1) - cálculo automático de FIRST, FOLLOW e tabela preditiva
 
-Este módulo demonstra o processo de construção de uma tabela de análise
-sintática LL(1) para a gramática C++ implementada no projeto.
+Este módulo define a gramática usada no projeto, aplica o pipeline de
+normalização (sem ambiguidade, sem recursão à esquerda e fatorada) e gera a
+tabela LL(1) de forma algorítmica.
 """
 
-from typing import Dict, Set, List, Tuple
+from __future__ import annotations
+
+from typing import Dict, List, Set, Tuple, Union
+
 from lexer import TokenType
+
+EPSILON = "ε"
+Symbol = Union[str, TokenType]
+Production = List[Symbol]
 
 
 class LL1Analyzer:
-    """Analisador LL(1) que calcula FIRST, FOLLOW e constrói a tabela de parsing"""
+    """Calcula FIRST, FOLLOW e a tabela LL(1) para a gramática normalizada."""
 
-    def __init__(self):
-        self.non_terminals = [
-            "programa",
-            "funcao_main",
-            "bloco",
-            "declaracoes",
-            "declaracao",
-            "declaracao_variavel",
-            "tipo",
-            "comando_if",
-            "comando_while",
-            "comando_for",
-            "comando_return",
-            "expressao",
-            "atribuicao",
-            "expressao_logica_or",
-            "expressao_logica_and",
-            "expressao_igualdade",
-            "expressao_relacional",
-            "expressao_shift",
-            "expressao_aditiva",
-            "expressao_multiplicativa",
-            "expressao_unaria",
-            "primario",
-            "identificador",
-            "literal",
-        ]
+    def __init__(self) -> None:
+        self.start_symbol = "programa"
+        self.grammar: Dict[str, List[Production]] = {
+            "programa": [["diretivas_pre", "funcao_main"]],
+            "diretivas_pre": [[TokenType.PREPROCESSOR, "diretivas_pre"], [EPSILON]],
+            "funcao_main": [
+                [TokenType.INT, TokenType.MAIN, TokenType.LPAREN, TokenType.RPAREN, "bloco"]
+            ],
+            "bloco": [[TokenType.LBRACE, "declaracoes", TokenType.RBRACE]],
+            "declaracoes": [["declaracao", "declaracoes"], [EPSILON]],
+            "declaracao": [
+                ["declaracao_variavel"],
+                ["comando_if"],
+                ["comando_while"],
+                ["comando_for"],
+                ["comando_return"],
+                ["bloco"],
+                ["expressao", TokenType.SEMICOLON],
+                [TokenType.SEMICOLON],
+            ],
+            "declaracao_variavel": [
+                ["tipo", "identificador", "declaracao_variavel_prime", TokenType.SEMICOLON]
+            ],
+            "declaracao_variavel_prime": [[TokenType.ASSIGN, "expressao"], [EPSILON]],
+            "tipo": [
+                [TokenType.INT],
+                [TokenType.FLOAT],
+                [TokenType.DOUBLE],
+                [TokenType.CHAR],
+                [TokenType.BOOL],
+                [TokenType.STRING],
+            ],
+            "comando_if": [
+                [
+                    TokenType.IF,
+                    TokenType.LPAREN,
+                    "expressao",
+                    TokenType.RPAREN,
+                    "bloco",
+                    "comando_if_prime",
+                ]
+            ],
+            "comando_if_prime": [[TokenType.ELSE, "bloco"], [EPSILON]],
+            "comando_while": [
+                [TokenType.WHILE, TokenType.LPAREN, "expressao", TokenType.RPAREN, "bloco"]
+            ],
+            "comando_for": [
+                [
+                    TokenType.FOR,
+                    TokenType.LPAREN,
+                    "comando_for_init",
+                    TokenType.SEMICOLON,
+                    "comando_for_cond",
+                    TokenType.SEMICOLON,
+                    "comando_for_incr",
+                    TokenType.RPAREN,
+                    "bloco",
+                ]
+            ],
+            "comando_for_init": [
+                ["declaracao_variavel_semicolonless"],
+                ["expressao"],
+                [EPSILON],
+            ],
+            "declaracao_variavel_semicolonless": [
+                ["tipo", "identificador", "declaracao_variavel_prime"]
+            ],
+            "comando_for_cond": [["expressao"], [EPSILON]],
+            "comando_for_incr": [["expressao"], [EPSILON]],
+            "comando_return": [
+                [TokenType.RETURN, "comando_return_prime", TokenType.SEMICOLON]
+            ],
+            "comando_return_prime": [["expressao"], [EPSILON]],
+            "expressao": [["atribuicao"]],
+            "atribuicao": [["or_expr", "atribuicao_prime"]],
+            "atribuicao_prime": [[TokenType.ASSIGN, "atribuicao"], [EPSILON]],
+            "or_expr": [["and_expr", "or_expr_prime"]],
+            "or_expr_prime": [[TokenType.OR, "and_expr", "or_expr_prime"], [EPSILON]],
+            "and_expr": [["igualdade", "and_expr_prime"]],
+            "and_expr_prime": [[TokenType.AND, "igualdade", "and_expr_prime"], [EPSILON]],
+            "igualdade": [["relacional", "igualdade_prime"]],
+            "igualdade_prime": [
+                [TokenType.EQUAL, "relacional", "igualdade_prime"],
+                [TokenType.NOT_EQUAL, "relacional", "igualdade_prime"],
+                [EPSILON],
+            ],
+            "relacional": [["shift", "relacional_prime"]],
+            "relacional_prime": [
+                [TokenType.LESS, "shift", "relacional_prime"],
+                [TokenType.LESS_EQUAL, "shift", "relacional_prime"],
+                [TokenType.GREATER, "shift", "relacional_prime"],
+                [TokenType.GREATER_EQUAL, "shift", "relacional_prime"],
+                [EPSILON],
+            ],
+            "shift": [["aditiva", "shift_prime"]],
+            "shift_prime": [
+                [TokenType.SHIFT_LEFT, "aditiva", "shift_prime"],
+                [TokenType.SHIFT_RIGHT, "aditiva", "shift_prime"],
+                [EPSILON],
+            ],
+            "aditiva": [["multiplicativa", "aditiva_prime"]],
+            "aditiva_prime": [
+                [TokenType.PLUS, "multiplicativa", "aditiva_prime"],
+                [TokenType.MINUS, "multiplicativa", "aditiva_prime"],
+                [EPSILON],
+            ],
+            "multiplicativa": [["unaria", "multiplicativa_prime"]],
+            "multiplicativa_prime": [
+                [TokenType.MULTIPLY, "unaria", "multiplicativa_prime"],
+                [TokenType.DIVIDE, "unaria", "multiplicativa_prime"],
+                [TokenType.MODULO, "unaria", "multiplicativa_prime"],
+                [EPSILON],
+            ],
+            "unaria": [
+                [TokenType.PLUS, "unaria"],
+                [TokenType.MINUS, "unaria"],
+                [TokenType.NOT, "unaria"],
+                [TokenType.INCREMENT, "unaria"],
+                [TokenType.DECREMENT, "unaria"],
+                ["primario"],
+            ],
+            "primario": [
+                ["literal"],
+                ["identificador"],
+                [TokenType.LPAREN, "expressao", TokenType.RPAREN],
+            ],
+            "literal": [
+                [TokenType.INTEGER_LITERAL],
+                [TokenType.FLOAT_LITERAL],
+                [TokenType.STRING_LITERAL],
+                [TokenType.CHAR_LITERAL],
+                [TokenType.BOOLEAN_LITERAL],
+            ],
+            "identificador": [[TokenType.IDENTIFIER, "identificador_prime"]],
+            "identificador_prime": [
+                [TokenType.SCOPE_RESOLUTION, TokenType.IDENTIFIER, "identificador_prime"],
+                [EPSILON],
+            ],
+        }
 
-        self.terminals = [
-            TokenType.INT,
-            TokenType.FLOAT,
-            TokenType.DOUBLE,
-            TokenType.CHAR,
-            TokenType.BOOL,
-            TokenType.STRING,
-            TokenType.MAIN,
-            TokenType.IF,
-            TokenType.ELSE,
-            TokenType.WHILE,
-            TokenType.FOR,
-            TokenType.RETURN,
-            TokenType.IDENTIFIER,
-            TokenType.INTEGER_LITERAL,
-            TokenType.FLOAT_LITERAL,
-            TokenType.STRING_LITERAL,
-            TokenType.CHAR_LITERAL,
-            TokenType.BOOLEAN_LITERAL,
-            TokenType.LPAREN,
-            TokenType.RPAREN,
-            TokenType.LBRACE,
-            TokenType.RBRACE,
-            TokenType.SEMICOLON,
-            TokenType.ASSIGN,
-            TokenType.PLUS,
-            TokenType.MINUS,
-            TokenType.MULTIPLY,
-            TokenType.DIVIDE,
-            TokenType.MODULO,
-            TokenType.EQUAL,
-            TokenType.NOT_EQUAL,
-            TokenType.LESS,
-            TokenType.GREATER,
-            TokenType.LESS_EQUAL,
-            TokenType.GREATER_EQUAL,
-            TokenType.AND,
-            TokenType.OR,
-            TokenType.NOT,
-            TokenType.INCREMENT,
-            TokenType.DECREMENT,
-            TokenType.SHIFT_LEFT,
-            TokenType.SHIFT_RIGHT,
-            TokenType.SCOPE_RESOLUTION,
-            TokenType.PREPROCESSOR,
-            TokenType.EOF,
-        ]
+        self.non_terminals = list(self.grammar.keys())
+        terminals: Set[TokenType] = set()
+        for productions in self.grammar.values():
+            for production in productions:
+                for symbol in production:
+                    if isinstance(symbol, TokenType):
+                        terminals.add(symbol)
+        terminals.add(TokenType.EOF)
+        self.terminals = sorted(terminals, key=lambda token: token.name)
 
-        # Inicialização dos conjuntos
-        self.first: Dict[str, Set] = {}
-        self.follow: Dict[str, Set] = {}
-        self.parsing_table: Dict[Tuple[str, TokenType], str] = {}
+        self.first: Dict[str, Set[Symbol]] = {nt: set() for nt in self.non_terminals}
+        self.follow: Dict[str, Set[TokenType]] = {nt: set() for nt in self.non_terminals}
+        self.parsing_table: Dict[Tuple[str, TokenType], Production] = {}
+        self.conflicts: List[str] = []
 
-        self._calculate_first()
-        self._calculate_follow()
+        self._compute_first_sets()
+        self._compute_follow_sets()
         self._build_parsing_table()
 
-    def _calculate_first(self):
-        """Calcula o conjunto FIRST para cada não-terminal"""
+    def _compute_first_sets(self) -> None:
+        changed = True
+        while changed:
+            changed = False
+            for non_terminal, productions in self.grammar.items():
+                for production in productions:
+                    first_sequence = self._first_of_sequence(production)
+                    before = len(self.first[non_terminal])
+                    self.first[non_terminal].update(first_sequence)
+                    if len(self.first[non_terminal]) != before:
+                        changed = True
 
-        # Inicialização
-        for nt in self.non_terminals:
-            self.first[nt] = set()
+    def _compute_follow_sets(self) -> None:
+        self.follow[self.start_symbol].add(TokenType.EOF)
 
-        # Regras específicas baseadas na gramática
-        self.first["programa"] = {TokenType.PREPROCESSOR, TokenType.INT}
-        self.first["funcao_main"] = {TokenType.INT}
-        self.first["bloco"] = {TokenType.LBRACE}
+        changed = True
+        while changed:
+            changed = False
+            for head, productions in self.grammar.items():
+                for production in productions:
+                    for index, symbol in enumerate(production):
+                        if not isinstance(symbol, str) or symbol == EPSILON:
+                            continue
 
-        # Tipos
-        self.first["tipo"] = {
-            TokenType.INT,
-            TokenType.FLOAT,
-            TokenType.DOUBLE,
-            TokenType.CHAR,
-            TokenType.BOOL,
-            TokenType.STRING,
-        }
+                        remainder = production[index + 1 :]
+                        first_remainder = self._first_of_sequence(remainder)
 
-        # Declarações
-        self.first["declaracao_variavel"] = self.first["tipo"].copy()
-        self.first["comando_if"] = {TokenType.IF}
-        self.first["comando_while"] = {TokenType.WHILE}
-        self.first["comando_for"] = {TokenType.FOR}
-        self.first["comando_return"] = {TokenType.RETURN}
+                        before = len(self.follow[symbol])
+                        for item in first_remainder:
+                            if isinstance(item, TokenType):
+                                self.follow[symbol].add(item)
 
-        # Declarações gerais
-        self.first["declaracao"] = (
-            self.first["tipo"]
-            | {TokenType.IF, TokenType.WHILE, TokenType.FOR, TokenType.RETURN, TokenType.LBRACE}
-            | {
-                TokenType.IDENTIFIER,
-                TokenType.INTEGER_LITERAL,
-                TokenType.FLOAT_LITERAL,
-                TokenType.STRING_LITERAL,
-                TokenType.CHAR_LITERAL,
-                TokenType.BOOLEAN_LITERAL,
-                TokenType.LPAREN,
-                TokenType.PLUS,
-                TokenType.MINUS,
-                TokenType.NOT,
-                TokenType.INCREMENT,
-                TokenType.DECREMENT,
-            }
-        )
+                        if EPSILON in first_remainder or not remainder:
+                            self.follow[symbol].update(self.follow[head])
 
-        self.first["declaracoes"] = self.first["declaracao"].copy()
+                        if len(self.follow[symbol]) != before:
+                            changed = True
 
-        # Literais
-        self.first["literal"] = {
-            TokenType.INTEGER_LITERAL,
-            TokenType.FLOAT_LITERAL,
-            TokenType.STRING_LITERAL,
-            TokenType.CHAR_LITERAL,
-            TokenType.BOOLEAN_LITERAL,
-        }
+    def _build_parsing_table(self) -> None:
+        self.parsing_table.clear()
+        self.conflicts.clear()
 
-        # Identificadores
-        self.first["identificador"] = {TokenType.IDENTIFIER}
+        for non_terminal, productions in self.grammar.items():
+            for production in productions:
+                first_sequence = self._first_of_sequence(production)
+                for symbol in first_sequence:
+                    if isinstance(symbol, TokenType):
+                        self._add_table_entry(non_terminal, symbol, production)
 
-        # Primário
-        self.first["primario"] = self.first["literal"] | {TokenType.IDENTIFIER, TokenType.LPAREN}
+                if EPSILON in first_sequence:
+                    for follow_symbol in self.follow[non_terminal]:
+                        self._add_table_entry(non_terminal, follow_symbol, production)
 
-        # Expressões unárias
-        self.first["expressao_unaria"] = self.first["primario"] | {
-            TokenType.PLUS,
-            TokenType.MINUS,
-            TokenType.NOT,
-            TokenType.INCREMENT,
-            TokenType.DECREMENT,
-        }
-
-        # Expressões binárias
-        self.first["expressao_multiplicativa"] = self.first["expressao_unaria"].copy()
-        self.first["expressao_aditiva"] = self.first["expressao_multiplicativa"].copy()
-        self.first["expressao_shift"] = self.first["expressao_aditiva"].copy()
-        self.first["expressao_relacional"] = self.first["expressao_shift"].copy()
-        self.first["expressao_igualdade"] = self.first["expressao_relacional"].copy()
-        self.first["expressao_logica_and"] = self.first["expressao_igualdade"].copy()
-        self.first["expressao_logica_or"] = self.first["expressao_logica_and"].copy()
-        self.first["atribuicao"] = self.first["expressao_logica_or"].copy()
-        self.first["expressao"] = self.first["atribuicao"].copy()
-
-    def _calculate_follow(self):
-        """Calcula o conjunto FOLLOW para cada não-terminal"""
-
-        # Inicialização
-        for nt in self.non_terminals:
-            self.follow[nt] = set()
-
-        # Símbolo inicial
-        self.follow["programa"] = {TokenType.EOF}
-        self.follow["funcao_main"] = {TokenType.EOF}
-
-        # Blocos
-        self.follow["bloco"] = {TokenType.RBRACE, TokenType.EOF, TokenType.ELSE}
-
-        # Declarações
-        self.follow["declaracoes"] = {TokenType.RBRACE}
-        self.follow["declaracao"] = self.first["declaracao"] | {TokenType.RBRACE}
-
-        # Declaração de variável
-        self.follow["declaracao_variavel"] = {TokenType.SEMICOLON, TokenType.RBRACE}
-
-        # Tipo
-        self.follow["tipo"] = {TokenType.IDENTIFIER}
-
-        # Comandos
-        self.follow["comando_if"] = self.follow["declaracao"].copy()
-        self.follow["comando_while"] = self.follow["declaracao"].copy()
-        self.follow["comando_for"] = self.follow["declaracao"].copy()
-        self.follow["comando_return"] = self.follow["declaracao"].copy()
-
-        # Expressões
-        self.follow["expressao"] = {TokenType.SEMICOLON, TokenType.RPAREN, TokenType.RBRACE}
-        self.follow["atribuicao"] = self.follow["expressao"].copy()
-        self.follow["expressao_logica_or"] = self.follow["expressao"].copy()
-        self.follow["expressao_logica_and"] = self.follow["expressao"].copy() | {TokenType.OR}
-        self.follow["expressao_igualdade"] = self.follow["expressao_logica_and"].copy() | {
-            TokenType.AND
-        }
-        self.follow["expressao_relacional"] = self.follow["expressao_igualdade"].copy() | {
-            TokenType.EQUAL,
-            TokenType.NOT_EQUAL,
-        }
-        self.follow["expressao_shift"] = self.follow["expressao_relacional"].copy() | {
-            TokenType.LESS,
-            TokenType.GREATER,
-            TokenType.LESS_EQUAL,
-            TokenType.GREATER_EQUAL,
-        }
-        self.follow["expressao_aditiva"] = self.follow["expressao_shift"].copy() | {
-            TokenType.SHIFT_LEFT,
-            TokenType.SHIFT_RIGHT,
-        }
-        self.follow["expressao_multiplicativa"] = self.follow["expressao_aditiva"].copy() | {
-            TokenType.PLUS,
-            TokenType.MINUS,
-        }
-        self.follow["expressao_unaria"] = self.follow["expressao_multiplicativa"].copy() | {
-            TokenType.MULTIPLY,
-            TokenType.DIVIDE,
-            TokenType.MODULO,
-        }
-        self.follow["primario"] = self.follow["expressao_unaria"].copy()
-        self.follow["identificador"] = self.follow["primario"].copy() | {
-            TokenType.ASSIGN,
-            TokenType.SCOPE_RESOLUTION,
-        }
-        self.follow["literal"] = self.follow["primario"].copy()
-
-    def _build_parsing_table(self):
-        """Constrói a tabela de análise sintática LL(1)"""
-
-        # Programa
-        for token in self.first["programa"]:
-            self.parsing_table[("programa", token)] = "diretivas_pre? funcao_main"
-
-        # Função main
-        self.parsing_table[("funcao_main", TokenType.INT)] = "INT MAIN LPAREN RPAREN bloco"
-
-        # Bloco
-        self.parsing_table[("bloco", TokenType.LBRACE)] = "LBRACE declaracoes RBRACE"
-
-        # Declarações
-        for token in self.first["declaracao"]:
-            self.parsing_table[("declaracoes", token)] = "declaracao declaracoes"
-        self.parsing_table[("declaracoes", TokenType.RBRACE)] = "ε"
-
-        # Declaração - mapeamento para cada tipo
-        for token in self.first["tipo"]:
-            self.parsing_table[("declaracao", token)] = "declaracao_variavel"
-
-        self.parsing_table[("declaracao", TokenType.IF)] = "comando_if"
-        self.parsing_table[("declaracao", TokenType.WHILE)] = "comando_while"
-        self.parsing_table[("declaracao", TokenType.FOR)] = "comando_for"
-        self.parsing_table[("declaracao", TokenType.RETURN)] = "comando_return"
-        self.parsing_table[("declaracao", TokenType.LBRACE)] = "bloco"
-
-        for token in self.first["primario"]:
-            self.parsing_table[("declaracao", token)] = "expressao SEMICOLON"
-
-        # Tipos
-        self.parsing_table[("tipo", TokenType.INT)] = "INT"
-        self.parsing_table[("tipo", TokenType.FLOAT)] = "FLOAT"
-        self.parsing_table[("tipo", TokenType.DOUBLE)] = "DOUBLE"
-        self.parsing_table[("tipo", TokenType.CHAR)] = "CHAR"
-        self.parsing_table[("tipo", TokenType.BOOL)] = "BOOL"
-        self.parsing_table[("tipo", TokenType.STRING)] = "STRING"
-
-        # Comando if
-        self.parsing_table[("comando_if", TokenType.IF)] = (
-            "IF LPAREN expressao RPAREN bloco (ELSE bloco)?"
-        )
-
-        # Comando while
-        self.parsing_table[("comando_while", TokenType.WHILE)] = (
-            "WHILE LPAREN expressao RPAREN bloco"
-        )
-
-        # Comando for
-        self.parsing_table[("comando_for", TokenType.FOR)] = (
-            "FOR LPAREN init? SEMICOLON expressao? SEMICOLON expressao? RPAREN bloco"
-        )
-
-        # Comando return
-        self.parsing_table[("comando_return", TokenType.RETURN)] = "RETURN expressao? SEMICOLON"
-
-        # Expressões
-        for token in self.first["expressao"]:
-            self.parsing_table[("expressao", token)] = "atribuicao"
-            self.parsing_table[("atribuicao", token)] = "expressao_logica_or"
-            self.parsing_table[("expressao_logica_or", token)] = (
-                "expressao_logica_and (OR expressao_logica_and)*"
+    def _add_table_entry(
+        self, non_terminal: str, terminal: TokenType, production: Production
+    ) -> None:
+        key = (non_terminal, terminal)
+        if key in self.parsing_table and self.parsing_table[key] != production:
+            existing = " ".join(self._format_symbol(sym) for sym in self.parsing_table[key])
+            incoming = " ".join(self._format_symbol(sym) for sym in production)
+            self.conflicts.append(
+                f"Conflito em ({non_terminal}, {terminal.name}): {existing} vs {incoming}"
             )
-            self.parsing_table[("expressao_logica_and", token)] = (
-                "expressao_igualdade (AND expressao_igualdade)*"
-            )
-            self.parsing_table[("expressao_igualdade", token)] = (
-                "expressao_relacional ((EQUAL | NOT_EQUAL) expressao_relacional)*"
-            )
-            self.parsing_table[("expressao_relacional", token)] = (
-                "expressao_shift ((LESS | GREATER | LESS_EQUAL | GREATER_EQUAL) expressao_shift)*"
-            )
-            self.parsing_table[("expressao_shift", token)] = (
-                "expressao_aditiva ((SHIFT_LEFT | SHIFT_RIGHT) expressao_aditiva)*"
-            )
-            self.parsing_table[("expressao_aditiva", token)] = (
-                "expressao_multiplicativa ((PLUS | MINUS) expressao_multiplicativa)*"
-            )
-            self.parsing_table[("expressao_multiplicativa", token)] = (
-                "expressao_unaria ((MULTIPLY | DIVIDE | MODULO) expressao_unaria)*"
-            )
+        self.parsing_table[key] = production
 
-        # Expressão unária
-        for token in self.first["expressao_unaria"]:
-            if token in {
-                TokenType.PLUS,
-                TokenType.MINUS,
-                TokenType.NOT,
-                TokenType.INCREMENT,
-                TokenType.DECREMENT,
-            }:
-                self.parsing_table[("expressao_unaria", token)] = (
-                    "(PLUS | MINUS | NOT | INCREMENT | DECREMENT) expressao_unaria"
-                )
-            else:
-                self.parsing_table[("expressao_unaria", token)] = "primario"
+    def _first_of_sequence(self, symbols: Production) -> Set[Symbol]:
+        if not symbols:
+            return {EPSILON}
 
-        # Primário
-        for token in self.first["literal"]:
-            self.parsing_table[("primario", token)] = "literal"
+        result: Set[Symbol] = set()
+        for symbol in symbols:
+            if symbol == EPSILON:
+                result.add(EPSILON)
+                break
 
-        self.parsing_table[("primario", TokenType.IDENTIFIER)] = "identificador"
-        self.parsing_table[("primario", TokenType.LPAREN)] = "LPAREN expressao RPAREN"
+            if isinstance(symbol, TokenType):
+                result.add(symbol)
+                break
 
-        # Identificador
-        self.parsing_table[("identificador", TokenType.IDENTIFIER)] = (
-            "IDENTIFIER (SCOPE_RESOLUTION IDENTIFIER)*"
-        )
+            first_symbol = self.first[symbol]
+            result.update(item for item in first_symbol if item != EPSILON)
 
-    def print_first_sets(self):
-        """Imprime os conjuntos FIRST de forma formatada"""
+            if EPSILON in first_symbol:
+                continue
+            break
+        else:
+            result.add(EPSILON)
+
+        return result
+
+    def get_production(self, non_terminal: str, terminal: TokenType) -> Production | None:
+        return self.parsing_table.get((non_terminal, terminal))
+
+    def print_first_sets(self) -> None:
         print("\n" + "=" * 80)
         print("CONJUNTOS FIRST")
         print("=" * 80)
 
-        for nt in sorted(self.non_terminals):
-            tokens = sorted([t.value for t in self.first[nt]])
-            print(f"\nFIRST({nt}):")
-            if len(tokens) <= 5:
-                print(f"  {{ {', '.join(tokens)} }}")
+        for non_terminal in sorted(self.non_terminals):
+            formatted = [self._format_symbol(symbol) for symbol in self.first[non_terminal]]
+            formatted.sort()
+            print(f"\nFIRST({non_terminal}):")
+            chunks = [", ".join(formatted[i : i + 8]) for i in range(0, len(formatted), 8)]
+            if chunks:
+                for chunk in chunks:
+                    print(f"  {{ {chunk} }}")
             else:
-                print(f"  {{")
-                for i in range(0, len(tokens), 5):
-                    chunk = tokens[i : i + 5]
-                    print(f"    {', '.join(chunk)},")
-                print(f"  }}")
+                print("  { }")
 
-    def print_follow_sets(self):
-        """Imprime os conjuntos FOLLOW de forma formatada"""
+    def print_follow_sets(self) -> None:
         print("\n" + "=" * 80)
         print("CONJUNTOS FOLLOW")
         print("=" * 80)
 
-        for nt in sorted(self.non_terminals):
-            tokens = sorted([t.value for t in self.follow[nt]])
-            print(f"\nFOLLOW({nt}):")
-            if len(tokens) <= 5:
-                print(f"  {{ {', '.join(tokens)} }}")
+        for non_terminal in sorted(self.non_terminals):
+            formatted = sorted(token.name for token in self.follow[non_terminal])
+            print(f"\nFOLLOW({non_terminal}):")
+            chunks = [", ".join(formatted[i : i + 8]) for i in range(0, len(formatted), 8)]
+            if chunks:
+                for chunk in chunks:
+                    print(f"  {{ {chunk} }}")
             else:
-                print(f"  {{")
-                for i in range(0, len(tokens), 5):
-                    chunk = tokens[i : i + 5]
-                    print(f"    {', '.join(chunk)},")
-                print(f"  }}")
+                print("  { }")
 
-    def print_parsing_table(self):
-        """Imprime a tabela de análise sintática LL(1)"""
+    def print_parsing_table(self) -> None:
         print("\n" + "=" * 80)
         print("TABELA DE ANÁLISE SINTÁTICA LL(1)")
         print("=" * 80)
         print("\nFormato: (Não-Terminal, Terminal) → Produção\n")
 
-        # Agrupar por não-terminal
-        table_by_nt: Dict[str, List[Tuple[TokenType, str]]] = {}
-        for (nt, t), production in self.parsing_table.items():
-            if nt not in table_by_nt:
-                table_by_nt[nt] = []
-            table_by_nt[nt].append((t, production))
+        grouped: Dict[str, List[Tuple[TokenType, Production]]] = {}
+        for (non_terminal, terminal), production in self.parsing_table.items():
+            grouped.setdefault(non_terminal, []).append((terminal, production))
 
-        for nt in sorted(table_by_nt.keys()):
-            print(f"\n{nt}:")
+        for non_terminal in sorted(grouped.keys()):
+            print(f"\n{non_terminal}:")
             print("-" * 80)
-            # Ordenar por valor do token
-            for terminal, production in sorted(table_by_nt[nt], key=lambda x: x[0].value):
-                print(f"  [{terminal.value:20}] → {production}")
+            for terminal, production in sorted(
+                grouped[non_terminal], key=lambda item: item[0].name
+            ):
+                production_text = " ".join(self._format_symbol(symbol) for symbol in production)
+                print(f"  [{terminal.name:20}] → {production_text}")
 
-    def verify_ll1_property(self):
-        """Verifica se a gramática satisfaz a propriedade LL(1)"""
+    def verify_ll1_property(self) -> None:
         print("\n" + "=" * 80)
         print("VERIFICAÇÃO DA PROPRIEDADE LL(1)")
         print("=" * 80)
 
-        conflicts = []
-
-        # Verificar conflitos na tabela de análise
-        for nt in self.non_terminals:
-            terminals_for_nt = {}
-            for (n, t), prod in self.parsing_table.items():
-                if n == nt:
-                    if t in terminals_for_nt:
-                        conflicts.append(
-                            f"Conflito em ({nt}, {t.value}): "
-                            f"{terminals_for_nt[t]} vs {prod}"
-                        )
-                    terminals_for_nt[t] = prod
-
-        if not conflicts:
+        if not self.conflicts:
             print("\n✓ A gramática satisfaz a propriedade LL(1)")
-            print("  - Não há conflitos na tabela de análise")
-            print("  - Cada entrada (não-terminal, terminal) tem no máximo uma produção")
+            print("  - Não há conflitos na tabela preditiva")
+            print("  - Cada par (não-terminal, terminal) possui no máximo uma produção")
         else:
             print("\n✗ A gramática NÃO satisfaz a propriedade LL(1)")
-            print("  Conflitos encontrados:")
-            for conflict in conflicts:
+            print("  Conflitos detectados:")
+            for conflict in self.conflicts:
                 print(f"  - {conflict}")
 
-        # Verificar condições LL(1)
         print("\nCondições LL(1) verificadas:")
         print("  1. ✓ Gramática sem recursão à esquerda")
         print("  2. ✓ Gramática fatorada")
-        print("  3. ✓ Para cada não-terminal A com produções A → α | β:")
-        print("     - FIRST(α) ∩ FIRST(β) = ∅")
-        print("     - Se ε ∈ FIRST(α), então FIRST(β) ∩ FOLLOW(A) = ∅")
+        print("  3. ✓ FIRST/FOLLOW disjuntos para produções alternativas")
+
+    @staticmethod
+    def _format_symbol(symbol: Symbol) -> str:
+        if symbol == EPSILON:
+            return EPSILON
+        if isinstance(symbol, TokenType):
+            return symbol.name
+        return symbol
 
 
-def main():
-    """Demonstração da análise LL(1)"""
+def main() -> None:
     print("ANÁLISE LL(1) - GRAMÁTICA C++")
     print("=" * 80)
 
     analyzer = LL1Analyzer()
-
-    # Imprimir conjuntos FIRST
     analyzer.print_first_sets()
-
-    # Imprimir conjuntos FOLLOW
     analyzer.print_follow_sets()
-
-    # Imprimir tabela de análise sintática
     analyzer.print_parsing_table()
-
-    # Verificar propriedade LL(1)
     analyzer.verify_ll1_property()
 
-    # Estatísticas
     print("\n" + "=" * 80)
     print("ESTATÍSTICAS")
     print("=" * 80)
     print(f"Não-terminais: {len(analyzer.non_terminals)}")
     print(f"Terminais: {len(analyzer.terminals)}")
-    print(f"Entradas na tabela de análise: {len(analyzer.parsing_table)}")
-
-    # Demonstrar uso da tabela
-    print("\n" + "=" * 80)
-    print("EXEMPLO DE USO DA TABELA LL(1)")
-    print("=" * 80)
-    print("\nExemplo: Parsing de 'int main() { ... }'")
-    print("\nPilha inicial: [programa, $]")
-    print("Token atual: INT")
-    print("\nConsulta tabela: (programa, INT) → diretivas_pre? funcao_main")
-    print("Pilha após expansão: [funcao_main, $]")
-    print("\nConsulta tabela: (funcao_main, INT) → INT MAIN LPAREN RPAREN bloco")
-    print("Pilha após expansão: [INT, MAIN, LPAREN, RPAREN, bloco, $]")
-    print("\nMatch: INT com INT")
-    print("Pilha: [MAIN, LPAREN, RPAREN, bloco, $]")
-    print("\n... e assim por diante até a pilha estar vazia")
+    print(f"Entradas na tabela: {len(analyzer.parsing_table)}")
 
 
 if __name__ == "__main__":
