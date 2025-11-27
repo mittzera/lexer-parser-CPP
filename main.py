@@ -5,6 +5,9 @@ Este arquivo demonstra a integração completa entre o analisador léxico (scann
 e o analisador sintático (parser) para C++ definida no projeto.
 """
 
+import sys
+sys.stdout.reconfigure(encoding='utf-8')
+
 from lexer import Lexer, LexicalError
 from parser import Parser, print_ast
 
