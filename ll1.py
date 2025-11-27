@@ -1,166 +1,41 @@
 """
-Análise LL(1) - cálculo automático de FIRST, FOLLOW e tabela preditiva
+Análise LL(1) - cálculo automático de FIRST, FOLLOW e tabela preditiva.
 
-Este módulo define a gramática usada no projeto, aplica o pipeline de
-normalização (sem ambiguidade, sem recursão à esquerda e fatorada) e gera a
-tabela LL(1) de forma algorítmica.
+Este módulo delega ao `GrammarTransformer` a geração da gramática já
+normalizada (precedência, eliminação de recursão à esquerda e fatoração) e
+em seguida constrói os artefatos LL(1).
 """
 
 from __future__ import annotations
 
-from typing import Dict, List, Set, Tuple, Union
+from typing import Dict, List, Optional, Set, Tuple, Union
 
+from grammar_transformer import EPSILON, GrammarStep, GrammarTransformer
 from lexer import TokenType
 
-EPSILON = "ε"
 Symbol = Union[str, TokenType]
 Production = List[Symbol]
 
 
 class LL1Analyzer:
-    """Calcula FIRST, FOLLOW e a tabela LL(1) para a gramática normalizada."""
+    """Calcula FIRST, FOLLOW e a tabela LL(1) para a gramática gerada."""
 
     def __init__(self) -> None:
-        self.start_symbol = "programa"
-        self.grammar: Dict[str, List[Production]] = {
-            "programa": [["diretivas_pre", "funcao_main"]],
-            "diretivas_pre": [[TokenType.PREPROCESSOR, "diretivas_pre"], [EPSILON]],
-            "funcao_main": [
-                [TokenType.INT, TokenType.MAIN, TokenType.LPAREN, TokenType.RPAREN, "bloco"]
-            ],
-            "bloco": [[TokenType.LBRACE, "declaracoes", TokenType.RBRACE]],
-            "declaracoes": [["declaracao", "declaracoes"], [EPSILON]],
-            "declaracao": [
-                ["declaracao_variavel"],
-                ["comando_if"],
-                ["comando_while"],
-                ["comando_for"],
-                ["comando_return"],
-                ["bloco"],
-                ["expressao", TokenType.SEMICOLON],
-                [TokenType.SEMICOLON],
-            ],
-            "declaracao_variavel": [
-                ["tipo", "identificador", "declaracao_variavel_prime", TokenType.SEMICOLON]
-            ],
-            "declaracao_variavel_prime": [[TokenType.ASSIGN, "expressao"], [EPSILON]],
-            "tipo": [
-                [TokenType.INT],
-                [TokenType.FLOAT],
-                [TokenType.DOUBLE],
-                [TokenType.CHAR],
-                [TokenType.BOOL],
-                [TokenType.STRING],
-            ],
-            "comando_if": [
-                [
-                    TokenType.IF,
-                    TokenType.LPAREN,
-                    "expressao",
-                    TokenType.RPAREN,
-                    "bloco",
-                    "comando_if_prime",
-                ]
-            ],
-            "comando_if_prime": [[TokenType.ELSE, "bloco"], [EPSILON]],
-            "comando_while": [
-                [TokenType.WHILE, TokenType.LPAREN, "expressao", TokenType.RPAREN, "bloco"]
-            ],
-            "comando_for": [
-                [
-                    TokenType.FOR,
-                    TokenType.LPAREN,
-                    "comando_for_init",
-                    TokenType.SEMICOLON,
-                    "comando_for_cond",
-                    TokenType.SEMICOLON,
-                    "comando_for_incr",
-                    TokenType.RPAREN,
-                    "bloco",
-                ]
-            ],
-            "comando_for_init": [
-                ["declaracao_variavel_semicolonless"],
-                ["expressao"],
-                [EPSILON],
-            ],
-            "declaracao_variavel_semicolonless": [
-                ["tipo", "identificador", "declaracao_variavel_prime"]
-            ],
-            "comando_for_cond": [["expressao"], [EPSILON]],
-            "comando_for_incr": [["expressao"], [EPSILON]],
-            "comando_return": [
-                [TokenType.RETURN, "comando_return_prime", TokenType.SEMICOLON]
-            ],
-            "comando_return_prime": [["expressao"], [EPSILON]],
-            "expressao": [["atribuicao"]],
-            "atribuicao": [["or_expr", "atribuicao_prime"]],
-            "atribuicao_prime": [[TokenType.ASSIGN, "atribuicao"], [EPSILON]],
-            "or_expr": [["and_expr", "or_expr_prime"]],
-            "or_expr_prime": [[TokenType.OR, "and_expr", "or_expr_prime"], [EPSILON]],
-            "and_expr": [["igualdade", "and_expr_prime"]],
-            "and_expr_prime": [[TokenType.AND, "igualdade", "and_expr_prime"], [EPSILON]],
-            "igualdade": [["relacional", "igualdade_prime"]],
-            "igualdade_prime": [
-                [TokenType.EQUAL, "relacional", "igualdade_prime"],
-                [TokenType.NOT_EQUAL, "relacional", "igualdade_prime"],
-                [EPSILON],
-            ],
-            "relacional": [["shift", "relacional_prime"]],
-            "relacional_prime": [
-                [TokenType.LESS, "shift", "relacional_prime"],
-                [TokenType.LESS_EQUAL, "shift", "relacional_prime"],
-                [TokenType.GREATER, "shift", "relacional_prime"],
-                [TokenType.GREATER_EQUAL, "shift", "relacional_prime"],
-                [EPSILON],
-            ],
-            "shift": [["aditiva", "shift_prime"]],
-            "shift_prime": [
-                [TokenType.SHIFT_LEFT, "aditiva", "shift_prime"],
-                [TokenType.SHIFT_RIGHT, "aditiva", "shift_prime"],
-                [EPSILON],
-            ],
-            "aditiva": [["multiplicativa", "aditiva_prime"]],
-            "aditiva_prime": [
-                [TokenType.PLUS, "multiplicativa", "aditiva_prime"],
-                [TokenType.MINUS, "multiplicativa", "aditiva_prime"],
-                [EPSILON],
-            ],
-            "multiplicativa": [["unaria", "multiplicativa_prime"]],
-            "multiplicativa_prime": [
-                [TokenType.MULTIPLY, "unaria", "multiplicativa_prime"],
-                [TokenType.DIVIDE, "unaria", "multiplicativa_prime"],
-                [TokenType.MODULO, "unaria", "multiplicativa_prime"],
-                [EPSILON],
-            ],
-            "unaria": [
-                [TokenType.PLUS, "unaria"],
-                [TokenType.MINUS, "unaria"],
-                [TokenType.NOT, "unaria"],
-                [TokenType.INCREMENT, "unaria"],
-                [TokenType.DECREMENT, "unaria"],
-                ["primario"],
-            ],
-            "primario": [
-                ["literal"],
-                ["identificador"],
-                [TokenType.LPAREN, "expressao", TokenType.RPAREN],
-            ],
-            "literal": [
-                [TokenType.INTEGER_LITERAL],
-                [TokenType.FLOAT_LITERAL],
-                [TokenType.STRING_LITERAL],
-                [TokenType.CHAR_LITERAL],
-                [TokenType.BOOLEAN_LITERAL],
-            ],
-            "identificador": [[TokenType.IDENTIFIER, "identificador_prime"]],
-            "identificador_prime": [
-                [TokenType.SCOPE_RESOLUTION, TokenType.IDENTIFIER, "identificador_prime"],
-                [EPSILON],
-            ],
-        }
+        self.transformer = GrammarTransformer()
+        grammar_strings = self.transformer.generate_ll1_grammar()
 
-        self.non_terminals = list(self.grammar.keys())
+        self.start_symbol = "programa"
+        self.steps: List[GrammarStep] = list(self.transformer.get_steps())
+
+        self.grammar: Dict[str, List[Production]] = {}
+        self.non_terminals = list(grammar_strings.keys())
+
+        for non_terminal, productions in grammar_strings.items():
+            converted: List[Production] = []
+            for production in productions:
+                converted.append([self._convert_symbol(symbol, self.non_terminals) for symbol in production])
+            self.grammar[non_terminal] = converted
+
         terminals: Set[TokenType] = set()
         for productions in self.grammar.values():
             for production in productions:
@@ -178,6 +53,16 @@ class LL1Analyzer:
         self._compute_first_sets()
         self._compute_follow_sets()
         self._build_parsing_table()
+
+    def _convert_symbol(self, symbol: str, non_terminals: List[str]) -> Symbol:
+        if symbol == EPSILON:
+            return EPSILON
+        if symbol in non_terminals:
+            return symbol
+        try:
+            return TokenType[symbol]
+        except KeyError as error:
+            raise ValueError(f"Símbolo terminal desconhecido: {symbol}") from error
 
     def _compute_first_sets(self) -> None:
         changed = True

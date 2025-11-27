@@ -3,6 +3,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 
 from lexer import Lexer, LexicalError, TokenType
 from parser import Parser, SyntaxError
+from slr import SLRAnalyzer
 from main import analyze_code
 
 
@@ -260,7 +261,19 @@ def main() -> None:
     }
     """
 
-    analyze_code(demo, show_tokens=True, show_tree=True)
+    success, tokens, _ = analyze_code(demo, show_tokens=True, show_tree=True)
+
+    print(f"\n{'=' * 90}")
+    print("Demonstração do analisador SLR(1)")
+    print(f"{'=' * 90}")
+
+    if success and tokens is not None:
+        slr_analyzer = SLRAnalyzer()
+        try:
+            if slr_analyzer.parse(tokens):
+                print("✓ Parsing SLR(1) concluído com sucesso!")
+        except SyntaxError as error:
+            print(f"✗ Erro SLR(1): {error}")
 
 
 if __name__ == "__main__":
