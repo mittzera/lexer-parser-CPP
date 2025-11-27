@@ -1,3 +1,6 @@
+import sys
+sys.stdout.reconfigure(encoding='utf-8')
+
 from lexer import Lexer, LexicalError, TokenType
 from parser import Parser, SyntaxError
 from main import analyze_code
